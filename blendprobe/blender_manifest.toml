@@ -1,0 +1,16 @@
+schema_version = "1.0.0"
+id = "blendprobe"
+version = "0.1.0"
+name = "BlendProbe"
+tagline = "Inspect meshes, capture review views and guide local AI tools"
+maintainer = "BlendProbe contributors"
+type = "add-on"
+tags = ["Mesh", "Object"]
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Save reviews, check textures and exchange local MCP messages"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc", "*.zip"]
