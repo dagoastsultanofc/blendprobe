@@ -1,6 +1,7 @@
 schema_version = "1.0.0"
 id = "blendprobe"
-version = "0.1.0"
+version = "0.2.0"
+website = "https://github.com/dagoastsultanofc/blendprobe"
 name = "BlendProbe"
 tagline = "Inspect meshes, capture review views and guide local AI tools"
 maintainer = "BlendProbe contributors"

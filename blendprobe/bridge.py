@@ -13,6 +13,7 @@ import bpy
 from bpy.app.handlers import persistent
 
 from . import protocol
+from .tools.assembly import inspect_assembly
 from .tools.context import inspect_scene
 from .tools.edits import edit
 from .tools.mesh_audit import audit_meshes
@@ -52,6 +53,8 @@ def dispatch(tool, params):
         raise ValueError("Expected an object of tool arguments")
     if tool == "inspect_scene":
         return inspect_scene(**params)
+    if tool == "inspect_assembly":
+        return inspect_assembly(**params)
     if tool == "audit_meshes":
         return audit_meshes(**params)
     if tool == "capture_views":
