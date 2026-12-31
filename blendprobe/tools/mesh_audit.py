@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Non-destructive topology and asset preflight for visible meshes."""
 
+from math import isfinite
 from pathlib import Path
 
 import bmesh
@@ -39,6 +40,71 @@ def inverted_shells(bm):
         if closed and volume6 < 0:
             inverted += 1
     return inverted
+
+
+def uv_checks(mesh):
+    """Use triangles so a folded quad cannot cancel its own signed area."""
+    if not mesh.uv_layers.active:
+        return {"missing_uv": True}
+    data = mesh.uv_layers.active.data
+    invalid = outside = collapsed = 0
+    for loop in data:
+        u, v = loop.uv
+        if not (isfinite(u) and isfinite(v)):
+            invalid += 1
+        elif min(u, v) < -1e-6 or max(u, v) > 1.000001:
+            outside += 1
+    for tri in mesh.loop_triangles:
+        a, b, c = (data[i].uv for i in tri.loops)
+        if abs((b - a).cross(c - a)) <= 1e-12:
+            collapsed += 1
+    return {
+        "invalid_uv_corners": invalid,
+        "uv_outside_unit_tile": outside,
+        "collapsed_uv_triangles": collapsed,
+    }
+
+
+def repair_inverted(ob):
+    """Flip a single consistently inverted, closed local shell only."""
+    if not ob or ob.type != "MESH" or ob.mode != "OBJECT":
+        raise ValueError("Choose one mesh in Object Mode")
+    mesh = ob.data
+    if (
+        not ob.is_editable
+        or not mesh.is_editable
+        or mesh.users != 1
+        or ob.library
+        or mesh.library
+        or ob.override_library
+        or mesh.override_library
+        or mesh.shape_keys
+        or mesh.has_custom_normals
+        or ob.modifiers
+        or ob.matrix_world.to_3x3().determinant() <= 0
+    ):
+        raise ValueError(
+            "Use an unmodified, local single-user mesh without custom normals, shape keys or mirroring"
+        )
+    checks = topology(mesh)
+    if checks.pop("inverted_closed_shells") != 1 or any(checks.values()):
+        raise ValueError("Expected one closed, consistently inverted shell")
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        visited = set()
+        stack = [next(iter(bm.faces))]
+        while stack:
+            face = stack.pop()
+            if face not in visited:
+                visited.add(face)
+                stack.extend(n for edge in face.edges for n in edge.link_faces if n not in visited)
+        if len(visited) != len(bm.faces):
+            raise ValueError("Multiple shells need manual review")
+    finally:
+        bm.free()
+    mesh.flip_normals()
+    mesh.update()
 
 
 def topology(mesh):
@@ -103,7 +169,7 @@ def audit_meshes(names=None, evaluated=True):
         checks = topology(mesh)
         checks["unapplied_scale"] = any(abs(s - 1.0) > 1e-5 for s in ob.scale)
         checks["mirrored_world"] = ob.matrix_world.to_3x3().determinant() < 0
-        checks["missing_uv"] = not ob.data.uv_layers
+        checks.update(uv_checks(ob.data))
         checks["empty_slots"] = sum(not s.material for s in ob.material_slots)
         textures = {"missing": [], "unchecked": []}
         for mat in {slot.material for slot in ob.material_slots if slot.material}:
